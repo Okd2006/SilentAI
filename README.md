@@ -1,21 +1,26 @@
-# SilentAI — native Android voicemail companion
+# SilentAI — private native Android voicemail companion
 
-A privacy-first, non-root Android 10+ MVP. **Not an autonomous cellular voicemail service yet.** Android restricts direct cellular uplink and downlink access to privileged system components. Selecting the call screening role does not grant audio access.
+**Version 0.2.0.** Android 10+; no root, no cloud connection. It is not yet a complete autonomous cellular voice assistant.
 
-## Working design
-- Detect silent/vibrate mode; observe eligible incoming calls while silent using the user-approved call screening role. Calls are always allowed and never auto-answered or rejected.
-- Record a personal greeting locally and preview it (not injected into phone calls).
-- Import or paste real voicemail transcripts from an external source, if your phone exposes sharing/export. No automatic Samsung transcript access.
-- Local rule-based summaries and urgency hints, clearly labeled; not an LLM or speech-to-text engine.
-- Daily approximate 8 AM local notification and a dashboard for the last 24 hours.
-- Private app storage; no internet permission. Contact access is optional and extends screening coverage to saved contacts, subject to OS/device limitations.
-- Delete history and greeting in the app.
+## Features
+- Captures eligible incoming call metadata only when Android reports true silent mode at screening time. Vibrate, normal, outgoing calls and disabled monitoring are excluded.
+- Allows imported voicemail text only when attached to an existing eligible silent call. Importing later does not reset its age. Morning digest summarizes only these calls.
+- All app-held call records and their messages automatically expire 24 hours after the original call. Expired records are excluded from the dashboard and summaries and purged on access or by an inexact Android background alarm. Android can delay physical cleanup while idle/force-stopped; this is not forensic secure erasure. The user's voice greeting remains saved; the system call log, external voicemail recordings and carrier records are unaffected.
+- Optional **Send silent calls to carrier voicemail**, using Android's CallScreeningService. Disabled by default; enable only after you verify carrier voicemail works. Android may block a call instead of delivering it to voicemail if the carrier/device does not support the route. SilentAI cannot verify carrier delivery. Normal/vibrate calls are untouched. Urgent silent-mode calls may also be diverted. This does not auto-answer on the phone or send the saved greeting.
+- Voice greeting recording and preview (local only).
+- Rule-based transcript excerpts and urgency hints; not an LLM or speech-to-text engine.
+- Daily approximate 8 AM notification. On-device records are private app data; no internet permission. Reading contacts is optional and may extend eligible screening to saved contacts, depending on the device.
+
+## Install and test
+Grant the call screening role only if you want SilentAI to observe incoming calls. This may replace your existing screening app. On a second phone, test incoming calls in normal, vibrate and silent mode before relying on it. Carrier voicemail routing must be tested separately, including checking that a caller actually reaches voicemail. Do not rely on an unverified feature for urgent calls.
+
+The prior v0.1.0 build's records did not distinguish true silent and vibrate, so the new app excludes old records rather than mislabel them. The v0.2.0 debug APK has a different signing key from v0.1.0, requiring uninstall/reinstall if the earlier APK was installed. Uninstalling clears local data.
 
 ## Build
-Open in Android Studio with Android SDK 35, JDK 17 and Gradle 8.9. Run `gradle assembleDebug` or use the IDE. A standalone SDK build script is also provided. The APK requires sideload installation; accept the Android call screening role only if you want this feature (it can replace your current screening app).
+Open in Android Studio with Android SDK 35, JDK 17 and Gradle 8.9. Run `gradle assembleDebug`. Alternatively use `scripts/build-apk.sh` with Android SDK 35 + build tools 35.0.0. Set SILENTAI_SIGNING_KEY to your local debug key to preserve future updates. Never commit your signing key.
 
-## Real call integration
-Samsung Direct Voicemail may record/transcribe calls in its own Phone app, depending on firmware/carrier. SilentAI has no privileged access to those recordings. A carrier/cloud forwarding route with explicit caller recording disclosure and user approval would enable playback and capture; no paid service or forwarding has been activated. Calls saved by this MVP are observations, not proof of voicemail or missed calls. Emergency contacts are not blocked because no calls are blocked.
+## Verification
+Ten JVM policy checks in `tests/CallPolicyTest.java` cover silent/normal/vibrate, incoming/outgoing, disabled monitoring and exact 24h expiry. APK compiled and signature verified; physical-device audio, carrier routing, notification and deletion tests remain outstanding.
 
-### v0.1.0 build status
-The first debug APK was compiled against Android API 35 using the official Android SDK build tools and Eclipse Java compiler, then signed and verified with apksigner. Physical-device call screening, notifications and recording have not yet been tested; do not rely on this build for urgent calls. Local summary is a short transcript excerpt and keyword hint, not generative AI.
+## Remaining real voice integration
+Android restricts direct cellular call uplink/downlink audio to privileged system components. Selecting a screening role does not grant it. Samsung Direct Voicemail may support auto-answer and transcripts in its own Phone app, depending on firmware/carrier, but SilentAI cannot directly access its private audio. For custom automatic voice greetings and recording, a carrier-forwarded programmable voice service is the viable architecture (subject to carrier availability; no paid services activated). It must disclose recording to callers and return a call identifier and timestamp to associate with the silent event. Cloud retention would need a separate 24-hour policy.
