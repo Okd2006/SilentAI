@@ -1,6 +1,6 @@
 # SilentAI — private native Android voicemail companion
 
-**Version 0.2.0.** Android 10+; no root, no cloud connection. It is not yet a complete autonomous cellular voice assistant.
+**Version 0.3.0.** Android 10+; no root, no cloud connection. It is not yet a complete autonomous cellular voice assistant.
 
 ## Features
 - Captures eligible incoming call metadata only when Android reports true silent mode at screening time. Vibrate, normal, outgoing calls and disabled monitoring are excluded.
@@ -24,3 +24,6 @@ Ten JVM policy checks in `tests/CallPolicyTest.java` cover silent/normal/vibrate
 
 ## Remaining real voice integration
 Android restricts direct cellular call uplink/downlink audio to privileged system components. Selecting a screening role does not grant it. Samsung Direct Voicemail may support auto-answer and transcripts in its own Phone app, depending on firmware/carrier, but SilentAI cannot directly access its private audio. For custom automatic voice greetings and recording, a carrier-forwarded programmable voice service is the viable architecture (subject to carrier availability; no paid services activated). It must disclose recording to callers and return a call identifier and timestamp to associate with the silent event. Cloud retention would need a separate 24-hour policy.
+
+## Jio configuration (v0.3.0)
+See [the Jio integration plan](docs/JIO.md). This release adds local 8 kHz WAV greeting recording and export for an approved domestic cloud-voicemail provider. It does not activate or purchase telephony service, and no automatic greeting playback into Jio calls is implemented.

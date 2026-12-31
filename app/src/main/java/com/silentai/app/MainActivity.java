@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
     final int BG=0xff10121a, PANEL=0xff202635, INK=0xfff0f2fb, MUTED=0xffb3bed5, ACCENT=0xffa9bbff;
     final Handler refresh=new Handler(Looper.getMainLooper());
     final Runnable expireRefresh=new Runnable(){public void run(){if(!recording){Store.all(MainActivity.this);render();}refresh.postDelayed(this,60000);}};
-    LinearLayout root; MediaRecorder recorder; MediaPlayer player; boolean recording=false;
+    LinearLayout root; GreetingRecorder recorder; MediaPlayer player; boolean recording=false;
     final BroadcastReceiver mode=new BroadcastReceiver(){public void onReceive(Context c,Intent i){render();}};
     @Override public void onCreate(Bundle b){super.onCreate(b);MorningReceiver.schedule(this);handleShare(getIntent());}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleShare(i);}
@@ -30,7 +30,20 @@ public class MainActivity extends Activity {
     GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     LinearLayout panel(){LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(dp(16),dp(12),dp(16),dp(12));p.setBackground(shape(PANEL,18));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);root.addView(p,lp);return p;}
     void btn(LinearLayout p,String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(BG);b.setBackground(shape(ACCENT,12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(8);p.addView(b,lp);b.setOnClickListener(v->action.run());}
-    File greeting(){return new File(getFilesDir(),"greeting.m4a");}
+    File greeting(){File wav=new File(getFilesDir(),"greeting.wav");return wav.exists()?wav:new File(getFilesDir(),"greeting.m4a");}
+    File wavGreeting(){return new File(getFilesDir(),"greeting.wav");}
+    void exportGreeting(){
+        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("audio/wav");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"SilentAI-greeting.wav");startActivityForResult(i,17);
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=17||result!=RESULT_OK||data==null||data.getData()==null)return;
+        try(InputStream in=new FileInputStream(wavGreeting());OutputStream out=getContentResolver().openOutputStream(data.getData())){
+            if(out==null)throw new IOException("Cannot write file");
+            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            toast("Voice greeting exported. Upload only to a provider you trust.");
+        }catch(IOException|SecurityException e){toast("Unable to export greeting");}
+    }
     boolean role(){RoleManager r=getSystemService(RoleManager.class);return r!=null&&r.isRoleHeld(RoleManager.ROLE_CALL_SCREENING);}
     boolean silent(){return getSystemService(AudioManager.class).getRingerMode()==AudioManager.RINGER_MODE_SILENT;}
     void render(){
@@ -43,6 +56,8 @@ public class MainActivity extends Activity {
         p=panel();p.addView(label("Your voice greeting",20,INK,true));p.addView(label("“Hi, this is my automated voicemail. Please tell me why you called. Your message will be recorded.”",15,MUTED,false));
         p.addView(label(greeting().exists()?"Greeting saved locally":"No greeting recorded",13,ACCENT,false));btn(p,recording?"Stop recording":"Record greeting",()->{if(recording)stopRecording();else startRecording();render();});
         if(greeting().exists()&&!recording)btn(p,"Listen to greeting",()->playGreeting());
+        if(wavGreeting().exists()&&!recording)btn(p,"Export telephony greeting (.wav)",()->exportGreeting());
+        p.addView(label("Record up to 60 seconds: a greeting in your own voice for a voicemail provider. Nothing is uploaded automatically.",13,MUTED,false));
         p=panel();p.addView(label("Call integration",20,INK,true));p.addView(label("Android can route eligible silent-mode calls to configured carrier voicemail, but cannot play our local greeting into cellular calls or capture their audio. Voicemail must be activated and tested with your carrier. Normal and vibrate calls are untouched.",14,MUTED,false));
         Switch route=new Switch(this);route.setText("Send silent calls to carrier voicemail");route.setTextColor(INK);route.setChecked(Store.routeEnabled(this));p.addView(route);route.setOnCheckedChangeListener((v,b)->{
             if(!b){getSharedPreferences(Store.PREF,0).edit().putBoolean("routeVoicemail",false).apply();return;}
@@ -54,7 +69,7 @@ public class MainActivity extends Activity {
         root.addView(label("Inbox",23,INK,true)); JSONArray a=Store.all(this);
         if(a.length()==0)root.addView(label("No silent-mode incoming calls yet.",15,MUTED,false));
         for(int z=0;z<a.length();z++){JSONObject j=a.optJSONObject(z);if(j==null)continue;LinearLayout item=panel();String msg=j.optString("text");item.addView(label(j.optString("number","Unknown"),18,INK,true));item.addView(label(DateFormat.getDateTimeInstance().format(new Date(j.optLong("time"))),12,MUTED,false));item.addView(label(msg.isEmpty()?(j.optBoolean("routed")?"Voicemail routing requested • delivery unverified":"Observed silent incoming call • voicemail status unknown"):(Store.urgent(msg)?"Urgency hint • ":"Imported message • ")+Store.summary(msg),15,ACCENT,false));item.addView(label("Auto-deletes "+DateFormat.getDateTimeInstance().format(new Date(CallPolicy.expiresAt(j.optLong("time")))),12,MUTED,false));btn(item,msg.isEmpty()?"Attach message":"Edit message",()->editForCall(j.optString("id"),msg));if(!msg.isEmpty())btn(item,"Read full transcript",()->new AlertDialog.Builder(this).setTitle("Transcript").setMessage(msg).setPositiveButton("Close",null).show());}
-        p=panel();p.addView(label("Privacy",20,INK,true));p.addView(label("SilentAI stores only eligible silent calls and attached messages, for 24 hours from call arrival. Expired entries are hidden and purged when Android permits background cleanup. Your greeting stays saved. Carrier and Phone app history are not deleted. Morning notification near 8 AM.",14,MUTED,false));btn(p,"Delete all saved data",()->new AlertDialog.Builder(this).setTitle("Delete all saved data?").setMessage("This removes call observations, transcripts and your greeting.").setPositiveButton("Delete",(d,w)->{Store.clear(this);greeting().delete();render();}).setNegativeButton("Cancel",null).show());
+        p=panel();p.addView(label("Privacy",20,INK,true));p.addView(label("SilentAI stores only eligible silent calls and attached messages, for 24 hours from call arrival. Expired entries are hidden and purged when Android permits background cleanup. Your greeting stays saved. Carrier and Phone app history are not deleted. Morning notification near 8 AM.",14,MUTED,false));btn(p,"Delete all saved data",()->new AlertDialog.Builder(this).setTitle("Delete all saved data?").setMessage("This removes call observations, transcripts and your greeting.").setPositiveButton("Delete",(d,w)->{Store.clear(this);wavGreeting().delete();new File(getFilesDir(),"greeting.m4a").delete();render();}).setNegativeButton("Cancel",null).show());
     }
     void editMessage(String initial){
         JSONArray calls=Store.all(this);
@@ -69,8 +84,12 @@ public class MainActivity extends Activity {
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Attach voicemail to silent call").setView(form).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
         d.show();d.getButton(-1).setOnClickListener(v->{String msg=text.getText().toString().trim();if(msg.isEmpty()){text.setError("Enter a transcript");return;}if(!Store.attach(this,id,msg)){toast("This call has expired");}d.dismiss();render();});
     }
-    void startRecording(){if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},13);return;}try{if(player!=null){player.release();player=null;}recorder=new MediaRecorder();recorder.setAudioSource(MediaRecorder.AudioSource.MIC);recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);recorder.setOutputFile(new File(getFilesDir(),"pending.m4a").getAbsolutePath());recorder.prepare();recorder.start();recording=true;}catch(Exception e){if(recorder!=null)recorder.release();recorder=null;toast("Could not record greeting");}}
-    void stopRecording(){File temp=new File(getFilesDir(),"pending.m4a");try{recorder.stop();if(!temp.renameTo(greeting()))toast("Unable to save recording");}catch(Exception e){temp.delete();toast("Recording was too short");}finally{recorder.release();recorder=null;recording=false;}}
+    void startRecording(){
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},13);return;}
+        try{if(player!=null){player.release();player=null;}recorder=new GreetingRecorder(new File(getFilesDir(),"pending.wav"));recording=true;}
+        catch(Exception e){recorder=null;toast("Could not record an 8 kHz greeting");}
+    }
+    void stopRecording(){try{if(!recorder.stopAndSave(wavGreeting()))toast("Unable to save; record at least half a second");}finally{recorder=null;recording=false;}}
     void playGreeting(){try{if(player!=null)player.release();player=new MediaPlayer();player.setDataSource(greeting().getAbsolutePath());player.prepare();player.start();}catch(Exception e){toast("Unable to play greeting");}}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
 }
