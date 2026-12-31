@@ -52,13 +52,17 @@ public class MainActivity extends Activity {
         LinearLayout p=panel();p.addView(label(Store.enabled(this)?(silent()?"●  Silent mode detected":"○  Silent mode is off"):"○  Monitoring paused",19,ACCENT,true));
         p.addView(label(role()?"Call observation enabled":"Call observation not configured",14,MUTED,false));
         Switch sw=new Switch(this);sw.setText("Monitor silent mode only");sw.setTextColor(INK);sw.setChecked(Store.enabled(this));p.addView(sw);sw.setOnCheckedChangeListener((v,b)->{getSharedPreferences(Store.PREF,0).edit().putBoolean("enabled",b).apply();render();});
-        p=panel();p.addView(label("Silent calls · last 24 hours",21,INK,true));p.addView(label(Store.digest(this),17,ACCENT,true));p.addView(label("Only calls received while silent. Messages expire 24 hours after the call.",13,MUTED,false));btn(p,"Attach voicemail transcript",()->editMessage(""));
+        p=panel();p.addView(label("Silent calls · last 24 hours",21,INK,true));p.addView(label(Store.digest(this),17,ACCENT,true));p.addView(label("Only calls received while silent. Messages expire 24 hours after the call.",13,MUTED,false));btn(p,"Paste Samsung Text Call transcript",()->{
+            String copied=readCopiedText();if(copied!=null)editMessage(copied);
+        });
+        btn(p,"Enter transcript manually",()->editMessage(""));
+        p.addView(label("Samsung Phone → Recents → Text Call transcript → Copy. Return here, paste and select the original silent call.",13,MUTED,false));
         p=panel();p.addView(label("Your voice greeting",20,INK,true));p.addView(label("“Hi, this is my automated voicemail. Please tell me why you called. Your message will be recorded.”",15,MUTED,false));
         p.addView(label(greeting().exists()?"Greeting saved locally":"No greeting recorded",13,ACCENT,false));btn(p,recording?"Stop recording":"Record greeting",()->{if(recording)stopRecording();else startRecording();render();});
         if(greeting().exists()&&!recording)btn(p,"Listen to greeting",()->playGreeting());
         if(wavGreeting().exists()&&!recording)btn(p,"Export telephony greeting (.wav)",()->exportGreeting());
         p.addView(label("Record up to 60 seconds: a greeting in your own voice for a voicemail provider. Nothing is uploaded automatically.",13,MUTED,false));
-        p=panel();p.addView(label("Call integration",20,INK,true));p.addView(label("Android can route eligible silent-mode calls to configured carrier voicemail, but cannot play our local greeting into cellular calls or capture their audio. Voicemail must be activated and tested with your carrier. Normal and vibrate calls are untouched.",14,MUTED,false));
+        p=panel();p.addView(label("Call integration",20,INK,true));p.addView(label("Samsung Text Call is the free option. Start it manually from an incoming call and copy the saved text afterwards. Automatic answer and background transcript access are not supported yet.",14,MUTED,false));p.addView(label("Android can route eligible silent-mode calls to configured carrier voicemail, but cannot play our local greeting into cellular calls or capture their audio. Voicemail must be activated and tested with your carrier. Normal and vibrate calls are untouched.",14,MUTED,false));
         Switch route=new Switch(this);route.setText("Send silent calls to carrier voicemail");route.setTextColor(INK);route.setChecked(Store.routeEnabled(this));p.addView(route);route.setOnCheckedChangeListener((v,b)->{
             if(!b){getSharedPreferences(Store.PREF,0).edit().putBoolean("routeVoicemail",false).apply();return;}
             new AlertDialog.Builder(this).setTitle("Enable voicemail routing?").setMessage("Only enable after your carrier voicemail is configured and you have tested it. Android may block calls without a voicemail if your carrier does not support this route. Urgent callers may also be diverted. This cannot play your local greeting or confirm delivery.").setPositiveButton("I have tested voicemail",(d,w)->getSharedPreferences(Store.PREF,0).edit().putBoolean("routeVoicemail",true).apply()).setNegativeButton("Cancel",(d,w)->route.setChecked(false)).setOnCancelListener(d->route.setChecked(false)).show();
@@ -71,6 +75,27 @@ public class MainActivity extends Activity {
         for(int z=0;z<a.length();z++){JSONObject j=a.optJSONObject(z);if(j==null)continue;LinearLayout item=panel();String msg=j.optString("text");item.addView(label(j.optString("number","Unknown"),18,INK,true));item.addView(label(DateFormat.getDateTimeInstance().format(new Date(j.optLong("time"))),12,MUTED,false));item.addView(label(msg.isEmpty()?(j.optBoolean("routed")?"Voicemail routing requested • delivery unverified":"Observed silent incoming call • voicemail status unknown"):(Store.urgent(msg)?"Urgency hint • ":"Imported message • ")+Store.summary(msg),15,ACCENT,false));item.addView(label("Auto-deletes "+DateFormat.getDateTimeInstance().format(new Date(CallPolicy.expiresAt(j.optLong("time")))),12,MUTED,false));btn(item,msg.isEmpty()?"Attach message":"Edit message",()->editForCall(j.optString("id"),msg));if(!msg.isEmpty())btn(item,"Read full transcript",()->new AlertDialog.Builder(this).setTitle("Transcript").setMessage(msg).setPositiveButton("Close",null).show());}
         p=panel();p.addView(label("Privacy",20,INK,true));p.addView(label("SilentAI stores only eligible silent calls and attached messages, for 24 hours from call arrival. Expired entries are hidden and purged when Android permits background cleanup. Your greeting stays saved. Carrier and Phone app history are not deleted. Morning notification near 8 AM.",14,MUTED,false));btn(p,"Delete all saved data",()->new AlertDialog.Builder(this).setTitle("Delete all saved data?").setMessage("This removes call observations, transcripts and your greeting.").setPositiveButton("Delete",(d,w)->{Store.clear(this);wavGreeting().delete();new File(getFilesDir(),"greeting.m4a").delete();render();}).setNegativeButton("Cancel",null).show());
     }
+    // Clipboard reads are always user-initiated on a visible screen.
+    // Never monitor the clipboard or fetch non-text URI content.
+    String readCopiedText(){
+        ClipboardManager clipboard=getSystemService(ClipboardManager.class);
+        if(clipboard==null){toast("Clipboard unavailable");return null;}
+        try{
+            ClipData clip=clipboard.getPrimaryClip();
+            if(clip==null){toast("Copy the Samsung transcript first");return null;}
+            StringBuilder copied=new StringBuilder();
+            for(int i=0;i<clip.getItemCount();i++){
+                CharSequence text=clip.getItemAt(i).getText();
+                if(text==null)continue;
+                if(copied.length()>0)copied.append('\n');
+                if(text.length()>64000-copied.length()){toast("Transcript is too long; copy a shorter section");return null;}
+                copied.append(text);
+            }
+            String message=copied.toString().trim();
+            if(message.isEmpty()){toast("Copy text from Samsung Phone first");return null;}
+            return message;
+        }catch(SecurityException e){toast("Clipboard unavailable while app lacks focus");return null;}
+    }
     void editMessage(String initial){
         JSONArray calls=Store.all(this);
         if(calls.length()==0){toast("No eligible silent-mode call to attach this transcript to");return;}
@@ -79,9 +104,10 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Select the original silent call").setItems(names,(d,w)->editForCall(ids[w],initial)).setNegativeButton("Cancel",null).show();
     }
     void editForCall(String id,String initial){
-        EditText text=new EditText(this);text.setHint("Paste actual voicemail transcript");text.setText(initial);text.setMinLines(4);
-        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(20),dp(8),dp(20),0);form.addView(text);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Attach voicemail to silent call").setView(form).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+        EditText text=new EditText(this);text.setHint("Review copied transcript or type a message");text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64000)});text.setText(initial);text.setMinLines(4);
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(20),dp(8),dp(20),0);form.addView(label("Review the text before saving. Only this selected silent-mode call will be updated.",13,MUTED,false));form.addView(text);
+        btn(form,"Paste copied text",()->{String copied=readCopiedText();if(copied!=null)text.setText(copied);});
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Review and attach transcript").setView(form).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
         d.show();d.getButton(-1).setOnClickListener(v->{String msg=text.getText().toString().trim();if(msg.isEmpty()){text.setError("Enter a transcript");return;}if(!Store.attach(this,id,msg)){toast("This call has expired");}d.dismiss();render();});
     }
     void startRecording(){

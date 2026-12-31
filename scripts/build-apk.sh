@@ -11,7 +11,7 @@ rm -rf "$OUT/classes" "$OUT/dex" "$OUT/res.zip"
 mkdir -p "$OUT/classes" "$OUT/dex"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 sed 's/<manifest /<manifest package="com.silentai.app" /' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
-"$BT/aapt2" link -I "$PLATFORM" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 29 --target-sdk-version 35 --version-code 3 --version-name 0.3.0 -o "$OUT/base.apk" "$OUT/res.zip"
+"$BT/aapt2" link -I "$PLATFORM" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 29 --target-sdk-version 35 --version-code 4 --version-name 0.4.0 -o "$OUT/base.apk" "$OUT/res.zip"
 if [ -n "${ECJ_JAR:-}" ]; then
  java -jar "$ECJ_JAR" -17 -classpath "${ANDROID_COMPILE_JAR:-$PLATFORM}" -d "$OUT/classes" $(find app/src/main/java -name '*.java')
 else

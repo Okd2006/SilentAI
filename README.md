@@ -1,6 +1,6 @@
 # SilentAI — private native Android voicemail companion
 
-**Version 0.3.0.** Android 10+; no root, no cloud connection. It is not yet a complete autonomous cellular voice assistant.
+**Version 0.4.0.** Android 10+; no root, no cloud connection. It is not yet a complete autonomous cellular voice assistant.
 
 ## Features
 - Captures eligible incoming call metadata only when Android reports true silent mode at screening time. Vibrate, normal, outgoing calls and disabled monitoring are excluded.
@@ -27,3 +27,8 @@ Android restricts direct cellular call uplink/downlink audio to privileged syste
 
 ## Jio configuration (v0.3.0)
 See [the Jio integration plan](docs/JIO.md). This release adds local 8 kHz WAV greeting recording and export for an approved domestic cloud-voicemail provider. It does not activate or purchase telephony service, and no automatic greeting playback into Jio calls is implemented.
+
+
+## Samsung Text Call (v0.4.0)
+The target device has Text Call enabled, and its saved transcript offers Copy rather than Share. To import, start Text Call manually on a silent-mode incoming call while monitoring is enabled. Afterward, open Samsung Phone > Recents > Text Call transcript, copy the text, open SilentAI and tap **Paste Samsung Text Call transcript**. Select the matching silent call, review the message, and save. Clipboard access happens only on the user's explicit action in the foreground; it is not monitored or cleared in the background. Text is stored locally and expires with the original call. The Samsung Phone transcript is separate and must be deleted there if desired.
+No carrier forwarding or paid service is required for this manual flow. Automatic Bixby Text Call initiation and automatic access to its private history are not implemented.
