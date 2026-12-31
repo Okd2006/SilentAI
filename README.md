@@ -16,3 +16,6 @@ Open in Android Studio with Android SDK 35, JDK 17 and Gradle 8.9. Run `gradle a
 
 ## Real call integration
 Samsung Direct Voicemail may record/transcribe calls in its own Phone app, depending on firmware/carrier. SilentAI has no privileged access to those recordings. A carrier/cloud forwarding route with explicit caller recording disclosure and user approval would enable playback and capture; no paid service or forwarding has been activated. Calls saved by this MVP are observations, not proof of voicemail or missed calls. Emergency contacts are not blocked because no calls are blocked.
+
+### v0.1.0 build status
+The first debug APK was compiled against Android API 35 using the official Android SDK build tools and Eclipse Java compiler, then signed and verified with apksigner. Physical-device call screening, notifications and recording have not yet been tested; do not rely on this build for urgent calls. Local summary is a short transcript excerpt and keyword hint, not generative AI.
